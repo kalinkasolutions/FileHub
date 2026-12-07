@@ -24,6 +24,7 @@ export class AboutComponent implements OnInit {
   public readonly version = this.versionService.version;
   public readonly loaded = this.versionService.loaded;
 
+  public readonly makerUrl = 'https://github.com/kalinkasolutions';
   public readonly repositoryUrl = 'https://github.com/kalinkasolutions/FileHub';
   public readonly imageUrl = 'https://hub.docker.com/r/kalinkasolutions/filehub';
   public readonly licenseUrl = 'https://github.com/kalinkasolutions/FileHub/blob/master/LICENSE';
