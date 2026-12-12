@@ -1,6 +1,7 @@
 using Dal.Repositories.BasePaths;
 using Dtos.Files;
 using Entities.Paths;
+using FileHub.BusinessLogic.Audio;
 using FileHub.BusinessLogic.Auditing;
 using FileHub.BusinessLogic.Authorization;
 using FileHub.BusinessLogic.Validation;
@@ -188,16 +189,19 @@ public sealed class FileService : IFileService
         try
         {
             var isDirectory = Directory.Exists(fullPath);
+            // One read of the folder answers both its count and whether it is a book.
+            var children = isDirectory ? ReadChildren(fullPath) : [];
 
             return new FileEntryDto
             {
                 Id = basePathId,
                 Name = Path.GetFileName(fullPath),
                 IsDir = isDirectory,
-                Size = isDirectory ? CountEntries(fullPath) : new FileInfo(fullPath).Length,
+                Size = isDirectory ? children.Count : new FileInfo(fullPath).Length,
                 NextSegment = nextSegment,
                 IsBasePath = false,
                 HasInfo = isDirectory && foldersHaveInfo,
+                IsAudiobook = isDirectory && AudiobookScanner.LooksLikeBook(children),
                 ItemId = Guid.NewGuid()
             };
         }
@@ -238,19 +242,21 @@ public sealed class FileService : IFileService
     /// to a folder. (The Go build reported the directory inode's own byte size minus two, which was
     /// the link count in disguise and wrong on most filesystems.)
     /// </summary>
-    private static long CountEntries(string directoryPath)
+    private static long CountEntries(string directoryPath) => ReadChildren(directoryPath).Count;
+
+    private static List<string> ReadChildren(string directoryPath)
     {
         try
         {
-            return Directory.EnumerateFileSystemEntries(directoryPath).LongCount();
+            return Directory.EnumerateFileSystemEntries(directoryPath).ToList();
         }
         catch (IOException)
         {
-            return 0;
+            return [];
         }
         catch (UnauthorizedAccessException)
         {
-            return 0;
+            return [];
         }
     }
 

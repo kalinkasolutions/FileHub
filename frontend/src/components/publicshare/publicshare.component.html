@@ -1,5 +1,5 @@
 @if (share(); as share) {
-  <section class="panel">
+  <section class="panel" [class.listening]="listening()">
     <span class="glyph">
       <mat-icon>{{ share.isDir ? 'folder' : 'draft' }}</mat-icon>
     </span>
@@ -20,7 +20,19 @@
       <p class="hint">The folder arrives as a zip.</p>
     }
 
+    @if (share.isAudiobook && !listening()) {
+      <button class="listen" type="button" (click)="listening.set(true)">
+        <mat-icon>headphones</mat-icon>
+        Listen here
+      </button>
+    }
+
     <button class="link" type="button" (click)="copyLink()">Copy this link</button>
+
+    <!-- Opened on request, so a visitor who came for the file is not handed a player. -->
+    @if (listening() && playerSource(); as source) {
+      <app-audiobook-player class="player" [source]="source"></app-audiobook-player>
+    }
 
     @if (share.info; as info) {
       <button

@@ -258,6 +258,7 @@ public sealed class ShareService : IShareService
             // The stored measurement, never a fresh walk.
             Size = share.Size,
             BasePathId = share.BasePathId,
+            HasDownloadLimit = share.MaxDownloadCount > 0,
             TitleFolder = share.BasePath.Kind == BasePathKind.None ? null : TitleFolderOf(share.RelativePath)
         };
 

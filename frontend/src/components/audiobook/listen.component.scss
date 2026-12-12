@@ -1,0 +1,23 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+:host {
+  @include app-shell;
+  align-items: center;
+  padding: $screen-padding;
+}
+
+// The player is a panel like everything else, as wide as a reading column and as tall as the
+// screen, so its chapter list scrolls inside it.
+.panel {
+  @include panel;
+  width: 100%;
+  max-width: $max-reading-width;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.body {
+  flex: 1 1 auto;
+  padding: $default-padding;
+}

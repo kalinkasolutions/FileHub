@@ -1,11 +1,13 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ToastrService } from 'ngx-toastr';
 import { firstValueFrom } from 'rxjs';
 import { IMediaInfo, mediaMetaLine, sourceName } from '@models/IMediaInfo';
 import { ngswBypass } from '@services/file.service';
+import { IAudiobookSource, sharedBook } from '@services/audiobook.service';
+import { AudiobookPlayerComponent } from '@components/audiobook/audiobook-player.component';
 import { formatSize } from './formatsize';
 
 /** Shape of `GET /public-api/share/{id}` — everything an anonymous caller is told about a link. */
@@ -17,6 +19,8 @@ export interface IPublicShare {
   isDir: boolean;
   /** What TMDb or IGDB said about the title the link sits in; null when nothing is known. */
   info: IMediaInfo | null;
+  /** Audio, on a link with no download limit: the page offers the player. */
+  isAudiobook: boolean;
 }
 
 /**
@@ -34,7 +38,7 @@ export interface IPublicShare {
   selector: 'public-share',
   templateUrl: './publicshare.component.html',
   styleUrl: './publicshare.component.scss',
-  imports: [MatIconModule],
+  imports: [MatIconModule, AudiobookPlayerComponent],
 })
 export class PublicShareComponent implements OnInit {
   private readonly http = inject(HttpClient);
@@ -45,6 +49,11 @@ export class PublicShareComponent implements OnInit {
   public readonly share = signal<IPublicShare | null>(null);
   public readonly loading = signal(true);
   public readonly infoOpen = signal(false);
+  public readonly listening = signal(false);
+  public readonly playerSource = computed<IAudiobookSource | null>(() => {
+    const share = this.share();
+    return share ? sharedBook(share.id) : null;
+  });
 
   public async ngOnInit(): Promise<void> {
     const id = this.route.snapshot.paramMap.get('id') ?? '';

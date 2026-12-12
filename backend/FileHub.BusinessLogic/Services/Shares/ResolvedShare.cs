@@ -20,6 +20,10 @@ public sealed class ResolvedShare
 
     public required Guid BasePathId { get; init; }
 
+    /// <summary>A link capped at some number of downloads. The player streams without counting
+    /// any, so such a link is download-only — listening must not be a way round the cap.</summary>
+    public required bool HasDownloadLimit { get; init; }
+
     /// <summary>The title folder the target sits in, on a disk marked media or games — the folder
     /// whose cached poster the link preview shows. Null on an unmarked disk or for the disk itself.</summary>
     public required string? TitleFolder { get; init; }

@@ -27,6 +27,9 @@ export interface IFileEntry {
    */
   hasInfo: boolean;
 
+  /** A folder with audio in it, directly or in disc subfolders: it gets the play button. */
+  isAudiobook: boolean;
+
   /**
    * A fresh id per listing. It is regenerated on every response, so it is good for identity
    * comparisons *within* one in-memory listing and for nothing else — never persist it, never

@@ -1,0 +1,138 @@
+<!-- Outside the @if, so they exist before the book does and a restore can point one at a file.
+     Two, so the next file loads in one while the other plays: the swap is what leaves no gap. -->
+@for (slot of audioSlots; track slot) {
+  <audio
+    #audio
+    preload="metadata"
+    (loadedmetadata)="onLoadedMetadata($any($event.target))"
+    (timeupdate)="onTimeUpdate($any($event.target))"
+    (play)="onPlay($any($event.target))"
+    (pause)="onPause($any($event.target))"
+    (ended)="onEnded($any($event.target))"
+    (error)="onError($any($event.target))"
+  ></audio>
+}
+
+@if (book(); as book) {
+  <div class="book">
+    @if (book.hasCover) {
+      <img class="cover" [src]="source().coverUrl" alt="" />
+    }
+
+    <div class="facts">
+      <h2 class="book-title">{{ book.title }}</h2>
+      @if (book.author) {
+        <span class="author">{{ book.author }}</span>
+      }
+      <span class="total">{{ clock(elapsedTotal()) }} of {{ clock(book.durationMs / 1000) }}</span>
+    </div>
+  </div>
+
+  <div class="now">
+    <span class="chapter-title">{{ chapter()?.title }}</span>
+    <span class="chapter-count">{{ chapterIndex() + 1 }}/{{ book.chapters.length }}</span>
+  </div>
+
+  <!-- The slider spans the chapter, not the book: across a ten-hour file a pixel is a minute. -->
+  <input
+    class="seek"
+    type="range"
+    min="0"
+    step="1"
+    aria-label="Position in this chapter"
+    [max]="chapterLength()"
+    [value]="sliderValue()"
+    (input)="onSliderInput($any($event.target).value)"
+    (change)="onSliderChange($any($event.target).value)"
+  />
+  <div class="times">
+    <span>{{ clock(sliderValue()) }}</span>
+    <span>-{{ clock(chapterLength() - sliderValue()) }}</span>
+  </div>
+
+  <div class="controls">
+    <button
+      class="icon-btn quiet"
+      type="button"
+      aria-label="Previous chapter"
+      (click)="previousChapter()"
+    >
+      <mat-icon>skip_previous</mat-icon>
+    </button>
+    <button class="icon-btn quiet" type="button" aria-label="Back 30 seconds" (click)="skip(-30)">
+      <mat-icon>replay_30</mat-icon>
+    </button>
+    <button
+      class="icon-btn play"
+      type="button"
+      [attr.aria-label]="playing() ? 'Pause' : 'Play'"
+      (click)="toggle()"
+    >
+      <mat-icon>{{ playing() ? 'pause' : 'play_arrow' }}</mat-icon>
+    </button>
+    <button class="icon-btn quiet" type="button" aria-label="Forward 30 seconds" (click)="skip(30)">
+      <mat-icon>forward_30</mat-icon>
+    </button>
+    <button class="icon-btn quiet" type="button" aria-label="Next chapter" (click)="nextChapter()">
+      <mat-icon>skip_next</mat-icon>
+    </button>
+  </div>
+
+  @if (unplayable(); as message) {
+    <p class="error">{{ message }}</p>
+  }
+
+  <div class="settings">
+    <div class="form-control">
+      <label for="player-speed">Speed</label>
+      <select id="player-speed" name="speed" [ngModel]="speed()" (ngModelChange)="setSpeed($event)">
+        @for (choice of speeds; track choice) {
+          <option [ngValue]="choice">{{ choice }}×</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-control">
+      <label for="player-sleep">Sleep</label>
+      <select
+        id="player-sleep"
+        name="sleep"
+        [ngModel]="sleepChoice()"
+        (ngModelChange)="setSleep($event)"
+      >
+        <option value="off">Off</option>
+        <option value="chapter">End of chapter</option>
+        @for (minutes of sleepMinutes; track minutes) {
+          <option [value]="'' + minutes">{{ minutes }} minutes</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  @if (sleepHint(); as hint) {
+    <p class="hint">{{ hint }}</p>
+  }
+
+  @if (book.chapters.length > 1) {
+    <ol class="chapters">
+      @for (item of book.chapters; track $index) {
+        <li>
+          <button
+            class="chapter"
+            type="button"
+            [class.current]="$index === chapterIndex()"
+            [attr.aria-current]="$index === chapterIndex() ? 'true' : null"
+            (click)="goToChapter($index)"
+          >
+            <span class="name">{{ item.title }}</span>
+            <span class="start">{{ clock(chapterStart($index)) }}</span>
+          </button>
+        </li>
+      }
+    </ol>
+  }
+} @else if (failed()) {
+  <p class="hint">This book could not be opened.</p>
+} @else {
+  <p class="hint">Opening the book…</p>
+}

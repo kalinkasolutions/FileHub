@@ -48,6 +48,16 @@ public static class FileDownload
     }
 
     /// <summary>
+    /// Streams a file for the page to play rather than to save: its own content type, no
+    /// attachment header, and ranges, so the player can seek.
+    /// </summary>
+    public static IResult Play(HttpContext context, string fullPath, string contentType)
+    {
+        AllowSlowClients(context);
+        return Results.File(fullPath, contentType, enableRangeProcessing: true);
+    }
+
+    /// <summary>
     /// Turns off Kestrel's minimum response data rate for this request. It is the .NET counterpart of
     /// the Go server deliberately having no <c>WriteTimeout</c>: a multi-gigabyte file or a zip that
     /// is still being built streams for as long as it takes, and the default 240 bytes/s floor would

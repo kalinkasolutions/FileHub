@@ -18,6 +18,7 @@ using FileHub.BusinessLogic.Auditing;
 using FileHub.BusinessLogic.Email;
 using FileHub.BusinessLogic.Media;
 using FileHub.BusinessLogic.Services.Account;
+using FileHub.BusinessLogic.Services.Audiobooks;
 using FileHub.BusinessLogic.Services.Admin;
 using FileHub.BusinessLogic.Services.BasePaths;
 using FileHub.BusinessLogic.Services.Email;
@@ -219,6 +220,16 @@ builder.Services.AddRateLimiter(options =>
             PermitLimit = 30,
             Window = TimeSpan.FromMinutes(1)
         }));
+
+    // A shared audiobook's tracks. A range per seek, so far more requests than "public", each
+    // only a stat and a file read.
+    options.AddPolicy("listen", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 300,
+            Window = TimeSpan.FromMinutes(1)
+        }));
 });
 
 builder.Services.Configure<AdminOptions>(builder.Configuration.GetSection(AdminOptions.SectionName));
@@ -255,6 +266,8 @@ builder.Services.AddScoped<IFileService, FileService>();
 builder.Services.AddScoped<IShareService, ShareService>();
 builder.Services.AddScoped<ILogService, LogService>();
 builder.Services.AddScoped<IMediaInfoService, MediaInfoService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IAudiobookService, AudiobookService>();
 builder.Services.AddSingleton<MediaRefreshQueue>();
 builder.Services.AddHostedService<MediaRefreshWorker>();
 
@@ -348,6 +361,7 @@ app.MapGroupEndpoint();
 app.MapFileEndpoint();
 app.MapShareEndpoint();
 app.MapMediaInfoEndpoint();
+app.MapAudiobookEndpoint();
 app.MapPublicShareEndpoint();
 
 app.MapFallbackToFile("index.html");
@@ -445,6 +459,13 @@ static LogEventLevel GetRequestLogLevel(HttpContext context, double elapsed, Exc
         return LogEventLevel.Verbose;
     }
 
+    // A player asks for a range on every seek. Opening the book is the line worth keeping, and it
+    // has one of its own; a few hundred lines per chapter would bury everything else.
+    if (IsAudioStream(path))
+    {
+        return LogEventLevel.Debug;
+    }
+
     // The application's own surface. `og/` and `public-api/` are in here too: they are anonymous,
     // which makes them the ones worth being able to read.
     if (path.StartsWithSegments("/api")
@@ -470,3 +491,10 @@ static LogEventLevel ParseLogLevel(string? value) => value?.Trim().ToLowerInvari
     "critical" or "fatal" => LogEventLevel.Fatal,
     _ => LogEventLevel.Information
 };
+
+static bool IsAudioStream(PathString path)
+{
+    var value = path.Value ?? string.Empty;
+    return (path.StartsWithSegments("/api/audiobooks") && value.EndsWith("/stream", StringComparison.Ordinal))
+        || (path.StartsWithSegments("/public-api/share") && value.EndsWith("/audio", StringComparison.Ordinal));
+}

@@ -130,6 +130,30 @@ carries the folder's title.
 FileHub uses the TMDB API but is not endorsed or certified by TMDB. Game data is provided by
 IGDB.com. Both require that notice, and the about screen carries it.
 
+## Listening to audiobooks
+
+Any folder with audio in it gets a headphones button in the browser, which opens a player. That
+covers both shapes an audiobook comes in:
+
+1. **One long file** (an `.m4b`, an `.mp3`, …). Its chapters come from the file itself, or from a
+   `.cue` sheet beside it.
+2. **One file per chapter.** The files play one after the other in natural order — `Chapter 2`
+   before `Chapter 10` — and disc folders (`CD1`, `Disc 2`, `Part 3`) count as part of the book. An
+   `.m3u` in the folder decides the order instead, when it lists exactly the folder's files.
+
+It plays mp3, m4a, m4b, aac, opus, ogg, flac and wav, in whatever the browser itself can decode.
+The cover is a `cover.jpg`, `folder.jpg` or `front.jpg` in the folder, else any image there, else
+the picture embedded in the first file.
+
+The player has a chapter list, 30-second skips, speed and a sleep timer, and the phone's lock
+screen and headphone buttons control it. **Where you stopped is kept in the browser** (local
+storage), per book: a book reopens where it was left on that device, and a phone and a laptop each
+keep their own place.
+
+A share link to such a folder or file offers the same player, under a *Listen here* button. **Only
+a link without a download limit gets one**: listening counts no downloads, so on a limited link it
+would be a way round the limit.
+
 ## Installing it as an app
 
 FileHub ships a web manifest and a service worker, so a browser will offer to install it — *Install*

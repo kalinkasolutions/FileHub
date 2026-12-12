@@ -37,7 +37,16 @@ public abstract class SharesTestBase : TestHostBase
     /// </summary>
     protected IUserAdminService Users => Services.GetRequiredService<IUserAdminService>();
 
-    protected SharesTestBase() : base(Configure)
+    protected SharesTestBase() : this(_ => { })
+    {
+    }
+
+    /// <param name="configureMore">What a derived fixture adds on top of the sharing slice.</param>
+    protected SharesTestBase(Action<IServiceCollection> configureMore) : base(services =>
+    {
+        Configure(services);
+        configureMore(services);
+    })
     {
     }
 

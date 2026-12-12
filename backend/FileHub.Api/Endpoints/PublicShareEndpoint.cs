@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using Dtos.Shares;
 using FileHub.BusinessLogic;
+using FileHub.BusinessLogic.Services.Audiobooks;
 using FileHub.BusinessLogic.Services.Shares;
 using FileHub.Downloads;
 using FileHub.Extensions;
@@ -14,7 +15,8 @@ namespace FileHub.Endpoints;
 /// <summary>
 /// The three routes the internet reaches without a cookie. They are deliberately the whole
 /// anonymous surface, and deliberately thin: no user lookup, no directory walk, nothing but the
-/// share row, one sandbox resolution and a stat.
+/// share row, one sandbox resolution and a stat. The player's book is the exception, and is cached
+/// by <c>AudiobookService</c> so it costs that read once per link rather than once per request.
 /// <para>
 /// They stay <c>AllowAnonymous</c>, but they now read the principal: a link aimed at a group only
 /// answers a signed-in member of it. <c>UseAuthentication()</c> runs before them, so the cookie is
@@ -33,6 +35,14 @@ public static class PublicShareEndpoint
 
         group.MapGet("{id:guid}", GetAsync);
         group.MapGet("{id:guid}/download", DownloadAsync);
+        group.MapGet("{id:guid}/audiobook", GetAudiobookAsync);
+        group.MapGet("{id:guid}/audiobook/cover", GetAudiobookCoverAsync);
+
+        // Its own, looser limit: a player asks for a range on every seek, and streaming one file
+        // costs a stat, not the zip rebuild the "public" budget is sized against.
+        builder.MapGet("public-api/share/{id:guid}/audio", StreamAudioAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting("listen");
 
         // Not under public-api: this one is a page, not an API call, and it is the URL a share link
         // actually points at so that a chat client unfurling it finds Open Graph tags.
@@ -40,7 +50,8 @@ public static class PublicShareEndpoint
         builder.MapGet("og/share/{id:guid}/poster", PosterAsync).AllowAnonymous().RequireRateLimiting("public");
     }
 
-    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, IShareService service)
+    private static async Task<IResult> GetAsync(
+        Guid id, ClaimsPrincipal user, IShareService service, IAudiobookService audiobooks)
     {
         var result = await service.ResolvePublicAsync(id, CallerId(user), user.IsInRole(Roles.Admin));
 
@@ -61,7 +72,8 @@ public static class PublicShareEndpoint
             Name = share.Name,
             Size = share.Size,
             IsDir = share.IsDirectory,
-            Info = title.IsSuccess ? title.Value : null
+            Info = title.IsSuccess ? title.Value : null,
+            IsAudiobook = audiobooks.CanPlay(share)
         };
 
         return Results.Ok(dto);
@@ -164,6 +176,43 @@ public static class PublicShareEndpoint
         // Short, so a revoked link's cover does not outlive it for long in a shared cache.
         context.Response.Headers.CacheControl = "public, max-age=3600";
         return Results.File(poster.Value.FullPath, "image/jpeg");
+    }
+
+    /// <summary>
+    /// The player on the share page. Same answer as every other public failure for a dead,
+    /// capped or not-for-you link. Listening counts no downloads, which is why a capped link has no
+    /// player at all.
+    /// </summary>
+    private static async Task<IResult> GetAudiobookAsync(Guid id, ClaimsPrincipal user, IAudiobookService service)
+    {
+        var result = await service.GetSharedAsync(id, CallerId(user), user.IsInRole(Roles.Admin));
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> GetAudiobookCoverAsync(
+        Guid id, ClaimsPrincipal user, IAudiobookService service, HttpContext context)
+    {
+        var result = await service.GetSharedCoverAsync(id, CallerId(user), user.IsInRole(Roles.Admin));
+        if (result.HasError)
+        {
+            return Results.NotFound();
+        }
+
+        // Private, unlike the poster: a group-only link's cover must not sit in a shared cache.
+        context.Response.Headers.CacheControl = "private, max-age=3600";
+        return Results.File(result.Value.Data, result.Value.MimeType);
+    }
+
+    private static async Task<IResult> StreamAudioAsync(
+        Guid id, string? path, ClaimsPrincipal user, IAudiobookService service, HttpContext context)
+    {
+        var result = await service.ResolveSharedTrackAsync(id, CallerId(user), user.IsInRole(Roles.Admin), path ?? string.Empty);
+        if (result.HasError)
+        {
+            return Results.NotFound();
+        }
+
+        return FileDownload.Play(context, result.Value.FullPath, result.Value.MimeType);
     }
 
     /// <summary>The caller's id, or null when nobody is signed in — which is the ordinary case here.</summary>
