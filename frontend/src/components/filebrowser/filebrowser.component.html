@@ -121,6 +121,17 @@
                 </button>
               }
 
+              @if (entry.isAudiobook) {
+                <button
+                  class="icon-btn quiet"
+                  type="button"
+                  [attr.aria-label]="'Listen to ' + entry.name"
+                  (click)="listen(entry)"
+                >
+                  <mat-icon>headphones</mat-icon>
+                </button>
+              }
+
               <!-- A base path is the whole disk: it is neither downloadable as one zip nor a
                    sensible thing to hand out a public link to. -->
               @if (!entry.isBasePath) {

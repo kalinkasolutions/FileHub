@@ -78,6 +78,23 @@ h1 {
   }
 }
 
+// Outlined: the download is still the page's one filled button.
+.listen {
+  @include button-base;
+  @include button-secondary;
+}
+
+// With the player open the panel is taller than any phone, so it stops being capped at the screen
+// and the page scrolls instead: squeezed into the cap, the controls were cut off under the download.
+.panel.listening {
+  max-height: none;
+}
+
+.player {
+  padding-top: $default-padding;
+  border-top: 1px solid $border-subtle;
+}
+
 .hint {
   margin: 0;
   color: $text-muted;

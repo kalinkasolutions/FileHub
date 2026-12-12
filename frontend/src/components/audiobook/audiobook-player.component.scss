@@ -1,0 +1,166 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+// A column whose chapter list is the one part that scrolls, so the controls never scroll away.
+:host {
+  @include flex(column);
+  gap: $default-margin;
+  min-height: 0;
+  text-align: left;
+}
+
+:host > * {
+  flex-shrink: 0;
+}
+
+audio {
+  display: none;
+}
+
+.book {
+  display: flex;
+  gap: $default-margin;
+  align-items: center;
+  min-width: 0;
+}
+
+.cover {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  object-fit: cover;
+  box-shadow: $shadow-elevated;
+}
+
+.facts {
+  @include flex(column);
+  gap: 0.25em;
+  min-width: 0;
+}
+
+.book-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: $font-size-title;
+  font-weight: 600;
+}
+
+.author,
+.total {
+  color: $text-secondary;
+  font-size: $font-size-small;
+}
+
+.now {
+  display: flex;
+  gap: $small-padding;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.chapter-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chapter-count {
+  flex-shrink: 0;
+  color: $text-dim;
+  font-size: $font-size-small;
+}
+
+// The native slider, in the accent. Square like everything else wherever the browser lets it be.
+.seek {
+  width: 100%;
+  margin: 0;
+  accent-color: $primary-green;
+  cursor: pointer;
+}
+
+.times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -$small-margin;
+  color: $text-dim;
+  font-size: $font-size-small;
+  font-variant-numeric: tabular-nums;
+}
+
+.controls {
+  display: flex;
+  gap: $small-padding;
+  justify-content: center;
+  align-items: center;
+}
+
+// The one filled button: play is the thing to press.
+.play {
+  @include icon-button-size($fab-size, $border-radius, $icon-size-fab);
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $default-margin;
+}
+
+.hint {
+  margin: 0;
+  color: $text-dim;
+  font-size: $font-size-small;
+}
+
+.error {
+  margin: 0;
+  color: $text-error;
+  font-size: $font-size-small;
+}
+
+.chapters {
+  flex: 1 1 auto;
+  flex-shrink: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: 1px solid $border-subtle;
+  list-style: none;
+}
+
+.chapter {
+  display: flex;
+  gap: $default-margin;
+  justify-content: space-between;
+  align-items: baseline;
+  width: 100%;
+  min-height: $row-min-height;
+  padding: $small-padding;
+  border: none;
+  border-bottom: 1px solid $border-subtle;
+  background: transparent;
+  color: $text-secondary;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+
+  @include hover {
+    background: $surface-hover;
+    color: $text-primary;
+  }
+
+  &.current {
+    color: $primary-green;
+  }
+
+  .name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .start {
+    flex-shrink: 0;
+    color: $text-dim;
+    font-size: $font-size-small;
+    font-variant-numeric: tabular-nums;
+  }
+}

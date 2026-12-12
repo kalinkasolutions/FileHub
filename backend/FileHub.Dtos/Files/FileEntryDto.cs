@@ -26,6 +26,10 @@ public sealed class FileEntryDto
     /// draws the info button for it, and <c>api/media/info</c> answers for it.</summary>
     public bool HasInfo { get; set; }
 
+    /// <summary>A folder with audio in it, directly or in disc subfolders: the browser draws the
+    /// play button for it.</summary>
+    public bool IsAudiobook { get; set; }
+
     /// <summary>
     /// A fresh id per listing, for identity comparisons <em>within</em> one response only. It is
     /// regenerated every time, so it must never be persisted or compared across requests.

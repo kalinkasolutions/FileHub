@@ -16,6 +16,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { Router } from '@angular/router';
 import { IFileEntry } from '@models/IFileEntry';
 import { apiErrorMessage } from '@services/api-error';
 import { AuthService } from '@services/auth.service';
@@ -68,6 +69,7 @@ export class FilebrowserComponent implements OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly overlay = inject(Overlay);
   private readonly injector = inject(Injector);
+  private readonly router = inject(Router);
 
   public readonly pathService = inject(PathService);
 
@@ -226,6 +228,12 @@ export class FilebrowserComponent implements OnDestroy {
 
   public open(entry: IFileEntry): void {
     this.pathService.open(entry);
+  }
+
+  public listen(entry: IFileEntry): void {
+    void this.router.navigate(['/listen'], {
+      queryParams: { basePathId: entry.id, path: entry.nextSegment },
+    });
   }
 
   public download(entry: IFileEntry): void {

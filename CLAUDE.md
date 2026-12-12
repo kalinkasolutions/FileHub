@@ -525,10 +525,65 @@ tells them apart; games are IGDB, reached with a Twitch client id and secret.
 store, and `PosterStoreTests` the real store over a temporary directory; the real `TmdbLookupProvider` and `IgdbLookupProvider` are only checked against the live APIs
 by hand, with the keys in user secrets (`dotnet user-secrets list`, from `backend/FileHub.Api`).
 
+### The audiobook player
+
+A folder with audio in it is a book, and the browser draws a headphones button on it
+(`FileEntryDto.IsAudiobook`). `/listen` is the signed-in screen; the share page embeds the same
+`AudiobookPlayerComponent` under *Listen here*. The pure rules live in `BusinessLogic/Audio`, each
+with its own test class; `AudiobookService` is the only caller of the disk-reading half.
+
+- **What is a book is `AudiobookScanner`, and only it.** Audio files directly in the folder, plus
+  those in *disc* subfolders (`CD1`, `Disc 2`, `Part 3` — the `DiscFolderName` pattern). Any other
+  subfolder is not part of the book, so an author's folder of ten books is not one book, and the
+  listing's check stays one folder read per row. A link to one audio file is a book of one file.
+- **Order is natural** (`NaturalOrder`: `Chapter 2` before `Chapter 10`, ignoring case) over the
+  path relative to the book, so `CD1/…` precedes `CD2/…`. An `.m3u` wins only when it lists every
+  track exactly once by file name — a playlist names files by URL or by the ripping machine's path,
+  so only the last segment is compared, and one that misses a file says nothing about the rest.
+- **Chapters are `ChapterList`, per file, first match wins:** chapters inside the file (ATL reads
+  m4b and mp3 `CHAP`), then a `.cue` that names the file — or, for a book of one file, any sheet
+  whose tracks all name one file, since renaming the audio leaves the sheet behind — then the file
+  as one chapter. A one-file book's single chapter takes the *book's* title: its tag title is often
+  the last chapter that was ripped into it.
+- **ATL.NET (`z440.atl.core`) is called from `AudioFileReader` only.** It reads headers and tags,
+  not the audio, so a twelve-file book opens in ~50 ms. Nothing is cached; the book is re-read on
+  every open.
+- **The stream route serves audio and nothing else.** `api/audiobooks/{id}/stream` and
+  `public-api/share/{id}/audio` answer 404 for any file `AudioFormats` does not know. They write no
+  audit line (opening the book does), so serving other files would make them a quiet second
+  download route. They go out through `FileDownload.Play`: the real content type — Safari will not
+  play `application/octet-stream`, and `.m4b`/`.opus` are missing from ASP.NET's table — no
+  attachment header, ranges on, and the same `MinDataRate = null`.
+- **Their request-log level is `Debug`** (`IsAudioStream` in `Program.cs`). A player asks for a
+  range on every seek; at `Information` one chapter was hundreds of rows in a table with no
+  retention.
+- **A link with a download limit has no player.** Listening registers no download, so a capped
+  link that streamed would be uncapped. `ResolvedShare.HasDownloadLimit` is checked in
+  `AudiobookService.CanPlay` (what the share page is told) *and* in `LocateSharedAsync` (what the
+  routes answer), the second answering the share routes' one `Share not found`. The audience check
+  is `ResolvePublicAsync`'s, run on every stream request.
+- **Through a link, the shared folder is the sandbox root**, not the base path: track paths are
+  relative to it, and `../` out of it is a 404 even where the base path would allow it.
+- `public-api/share/{id}/audio` has its own rate-limit policy, **`listen`** (300 a minute per
+  address): the 30 of `public` is sized against zip rebuilds, and a listener seeking through a
+  chapter passes it.
+- **Progress is localStorage only** (`services/listening-progress.ts`), keyed by the source:
+  `library:<basePathId>:<path>` or `share:<id>`. Every access may fail — a private window, a full
+  quota — and the player has to play regardless. A book played to its end forgets its place. The
+  speed is one setting for all books.
+- **Every stream URL carries `ngsw-bypass`**, for the downloads' reason: the worker would otherwise
+  pipe hours of audio through its own `fetch`. URLs are built with `encodeURIComponent`, not
+  Angular's codec, for the `+` reason.
+- **The seek slider spans the chapter, not the book.** Across a three-hour m4b a pixel is a minute.
+- **Nothing transcodes.** A file the browser cannot decode (opus on an older iPhone) shows "This
+  browser cannot play …" from the element's `error` event. Converting with ffmpeg on the fly was
+  considered and left out: a converted stream has no byte ranges to seek in, and the image would
+  carry ffmpeg for a minority of files.
+
 ### Downloads
 
 `Api/Downloads/FileDownload.cs` is the one way bytes leave the app, shared by the authenticated
-and the public route. Both hand it a path the sandbox already validated; it does no authorization.
+and the public route — and, through `Play`, by the audiobook streams. Both hand it a path the sandbox already validated; it does no authorization.
 
 - A file goes out through `Results.File(..., enableRangeProcessing: true)` so a paused download
   resumes and video seeking works, with the filename encoded by `ContentDispositionHeaderValue`
@@ -751,7 +806,7 @@ than loudly broken. `LogSignalTests` covers the coalescing and the loop guard, w
 
 ### Testing
 
-`FileHub.IntegrationTests` (xUnit, 547 tests) drives the **services**, not the routes: the real service →
+`FileHub.IntegrationTests` (xUnit, 582 tests) drives the **services**, not the routes: the real service →
 repository → EF/Identity stack over a per-test SQLite **in-memory** database (`TestHostBase` takes
 a delegate that registers the slice under test). SQLite rather than the EF in-memory provider,
 because the unique indexes and the `ON DELETE CASCADE` behaviour that share revocation and user
@@ -780,7 +835,7 @@ rest on are covered, the wiring is not). `AdminSeeder` is
 covered, because it is the part of startup that can brick an install; the migration and role half
 in `Seed` is not.
 
-The SPA has **151 vitest specs** (`npm test`), over the things worth pinning without a browser:
+The SPA has **168 vitest specs** (`npm test`), over the things worth pinning without a browser:
 path building, the size and audience formatters, the services against `HttpTestingController`, and
 the guards. They do not cover how anything *looks* — the layout bugs in this codebase have all been
 found by screenshotting a running instance at 360px and 1280px, not by a spec, so do that when

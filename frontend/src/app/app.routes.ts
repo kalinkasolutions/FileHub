@@ -86,6 +86,12 @@ export const routes: Routes = [
     canActivate: [authGuard, passwordChangeGuard],
     loadComponent: () => import('@components/About/about.component').then((m) => m.AboutComponent),
   },
+  {
+    path: 'listen',
+    canActivate: [authGuard, passwordChangeGuard],
+    loadComponent: () =>
+      import('@components/audiobook/listen.component').then((m) => m.ListenComponent),
+  },
   { path: 'share/:id', component: PublicShareComponent, data: { chrome: 'anonymous' } },
   // A real destination, not a fallback: an expired or used-up share link redirects a browser here.
   { path: '404', component: NotFoundComponent },

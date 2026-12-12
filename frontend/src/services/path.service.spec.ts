@@ -13,6 +13,7 @@ function directory(name: string, nextSegment: string, basePathId = disk): IFileE
     nextSegment,
     isBasePath: nextSegment.length === 0,
     hasInfo: false,
+    isAudiobook: false,
     // Deliberately different every time, the way the server mints it.
     itemId: `${Math.random()}`,
   };

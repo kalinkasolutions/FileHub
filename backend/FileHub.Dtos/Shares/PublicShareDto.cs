@@ -20,4 +20,7 @@ public sealed class PublicShareDto
     /// <summary>The title the link sits in, on a disk marked media or games; null when nothing is
     /// cached for it or nothing matched.</summary>
     public MediaInfoDto Info { get; set; }
+
+    /// <summary>The link can be listened to: audio, and no download limit to get round.</summary>
+    public bool IsAudiobook { get; set; }
 }

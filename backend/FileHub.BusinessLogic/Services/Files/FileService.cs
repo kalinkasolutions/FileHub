@@ -1,6 +1,7 @@
 using Dal.Repositories.BasePaths;
 using Dtos.Files;
 using Entities.Paths;
+using FileHub.BusinessLogic.Audio;
 using FileHub.BusinessLogic.Auditing;
 using FileHub.BusinessLogic.Authorization;
 using FileHub.BusinessLogic.Validation;
@@ -198,6 +199,7 @@ public sealed class FileService : IFileService
                 NextSegment = nextSegment,
                 IsBasePath = false,
                 HasInfo = isDirectory && foldersHaveInfo,
+                IsAudiobook = isDirectory && AudiobookScanner.LooksLikeBook(fullPath),
                 ItemId = Guid.NewGuid()
             };
         }
