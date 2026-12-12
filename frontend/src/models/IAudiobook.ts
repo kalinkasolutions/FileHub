@@ -6,7 +6,7 @@ export interface IAudiobookTrack {
   mimeType: string;
 }
 
-/** A chapter starts at `startMs` inside the track at `trackIndex`. */
+/** A chapter starts at `startMs` inside the track at `trackIndex`. A track's first chapter starts at 0. */
 export interface IAudiobookChapter {
   title: string;
   trackIndex: number;

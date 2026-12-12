@@ -15,10 +15,11 @@ public static partial class AudiobookScanner
     /// Whether the folder is a book, for the listing's play button. Cheap: one read of the folder,
     /// and one of each disc subfolder only when the folder itself holds no audio.
     /// </summary>
-    public static bool LooksLikeBook(string directoryPath)
-    {
-        var entries = EnumerateSafely(directoryPath);
+    public static bool LooksLikeBook(string directoryPath) => LooksLikeBook(EnumerateSafely(directoryPath));
 
+    /// <summary><see cref="LooksLikeBook(string)"/> over entries the caller has already read.</summary>
+    public static bool LooksLikeBook(IReadOnlyList<string> entries)
+    {
         if (entries.Any(entry => AudioFormats.IsAudio(entry) && File.Exists(entry)))
         {
             return true;

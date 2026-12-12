@@ -15,7 +15,8 @@ namespace FileHub.Endpoints;
 /// <summary>
 /// The three routes the internet reaches without a cookie. They are deliberately the whole
 /// anonymous surface, and deliberately thin: no user lookup, no directory walk, nothing but the
-/// share row, one sandbox resolution and a stat.
+/// share row, one sandbox resolution and a stat. The player's book is the exception, and is cached
+/// by <c>AudiobookService</c> so it costs that read once per link rather than once per request.
 /// <para>
 /// They stay <c>AllowAnonymous</c>, but they now read the principal: a link aimed at a group only
 /// answers a signed-in member of it. <c>UseAuthentication()</c> runs before them, so the cookie is

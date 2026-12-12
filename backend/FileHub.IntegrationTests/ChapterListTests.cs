@@ -29,6 +29,17 @@ public sealed class ChapterListTests
     }
 
     [Fact]
+    public void A_files_first_chapter_starts_at_its_beginning_even_after_a_pregap()
+    {
+        var tracks = new[] { Track("one.mp3"), Track("two.mp3") };
+        var cues = new[] { new CueTrack("two.mp3", "Late", 120_000), new CueTrack("two.mp3", "Later", 300_000) };
+
+        var chapters = ChapterList.Build(tracks, cues, "Book");
+
+        Assert.Equal([0L, 0L, 300_000L], chapters.Select(chapter => chapter.StartMs));
+    }
+
+    [Fact]
     public void A_lone_file_takes_a_cue_sheet_that_names_its_old_name()
     {
         var tracks = new[] { Track("renamed.mp3") };

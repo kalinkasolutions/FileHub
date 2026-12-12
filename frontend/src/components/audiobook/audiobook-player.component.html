@@ -1,14 +1,17 @@
-<!-- Outside the @if, so it exists before the book does and a restore can point it at a file. -->
-<audio
-  #audio
-  preload="metadata"
-  (loadedmetadata)="onLoadedMetadata()"
-  (timeupdate)="onTimeUpdate()"
-  (play)="playing.set(true)"
-  (pause)="onPause()"
-  (ended)="onEnded()"
-  (error)="onError()"
-></audio>
+<!-- Outside the @if, so they exist before the book does and a restore can point one at a file.
+     Two, so the next file loads in one while the other plays: the swap is what leaves no gap. -->
+@for (slot of audioSlots; track slot) {
+  <audio
+    #audio
+    preload="metadata"
+    (loadedmetadata)="onLoadedMetadata($any($event.target))"
+    (timeupdate)="onTimeUpdate($any($event.target))"
+    (play)="onPlay($any($event.target))"
+    (pause)="onPause($any($event.target))"
+    (ended)="onEnded($any($event.target))"
+    (error)="onError($any($event.target))"
+  ></audio>
+}
 
 @if (book(); as book) {
   <div class="book">

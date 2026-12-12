@@ -546,8 +546,16 @@ with its own test class; `AudiobookService` is the only caller of the disk-readi
   as one chapter. A one-file book's single chapter takes the *book's* title: its tag title is often
   the last chapter that was ripped into it.
 - **ATL.NET (`z440.atl.core`) is called from `AudioFileReader` only.** It reads headers and tags,
-  not the audio, so a twelve-file book opens in ~50 ms. Nothing is cached; the book is re-read on
-  every open.
+  not the audio, so a twelve-file book opens in ~50 ms. It catches *every* exception, not only IO
+  ones: its parser throws whatever a damaged file trips it on, and one bad file is skipped rather
+  than failing the book. A chapter marker after 0 is pulled to 0 for a file's first chapter, so a
+  pregap never reads as the previous file's last chapter.
+- **A built book is cached for ten minutes** (`IMemoryCache`, keyed by its `BookLocation`), and so
+  is the share page's "is this a book" folder read. A link to a book of hundreds of files was
+  otherwise hundreds of header reads per anonymous request. Only the *contents* are cached: access
+  and the link's audience are still decided on every request, before the cache is asked.
+- **A link to one file plays by the link's own path**, not its resolved target, which may be a blob
+  with no audio extension. Its single track is asked for by the empty path.
 - **The stream route serves audio and nothing else.** `api/audiobooks/{id}/stream` and
   `public-api/share/{id}/audio` answer 404 for any file `AudioFormats` does not know. They write no
   audit line (opening the book does), so serving other files would make them a quiet second
@@ -806,7 +814,7 @@ than loudly broken. `LogSignalTests` covers the coalescing and the loop guard, w
 
 ### Testing
 
-`FileHub.IntegrationTests` (xUnit, 582 tests) drives the **services**, not the routes: the real service →
+`FileHub.IntegrationTests` (xUnit, 586 tests) drives the **services**, not the routes: the real service →
 repository → EF/Identity stack over a per-test SQLite **in-memory** database (`TestHostBase` takes
 a delegate that registers the slice under test). SQLite rather than the EF in-memory provider,
 because the unique indexes and the `ON DELETE CASCADE` behaviour that share revocation and user

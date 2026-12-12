@@ -9,7 +9,7 @@ import {
   inject,
   input,
   signal,
-  viewChild,
+  viewChildren,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -39,11 +39,14 @@ const skipSeconds = 30;
 const saveEverySeconds = 5;
 // "Previous chapter" a few seconds in restarts this one, the way every player's back button does.
 const restartThresholdSeconds = 3;
+// Enough for the request and a first buffer, even on a phone.
+const preloadNextWithinSeconds = 30;
 
 /**
  * Plays one book: the file browser's `/listen` screen and the share page both embed it. It plays
- * the book's files one after the other through a single `<audio>` element, and keeps where the
- * listener is in localStorage under the source's key, so a book reopens where it was left.
+ * the book's files one after the other through two `<audio>` elements: near the end of a file the
+ * idle one loads the next, and the two swap when the file ends, so there is no pause between files.
+ * Where the listener is goes to localStorage under the source's key, so a book reopens there.
  */
 @Component({
   standalone: true,
@@ -56,7 +59,7 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
   public readonly source = input.required<IAudiobookSource>();
 
   private readonly service = inject(AudiobookService);
-  private readonly audioRef = viewChild.required<ElementRef<HTMLAudioElement>>('audio');
+  private readonly audioRefs = viewChildren<ElementRef<HTMLAudioElement>>('audio');
 
   public readonly book = signal<IAudiobook | null>(null);
   public readonly failed = signal(false);
@@ -70,6 +73,7 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
   /** The slider's value while a finger is on it, so playback does not pull it back mid-drag. */
   public readonly dragging = signal<number | null>(null);
 
+  public readonly audioSlots = [0, 1];
   public readonly speeds = [0.8, 1, 1.1, 1.25, 1.5, 1.75, 2];
   public readonly sleepMinutes = [5, 15, 30, 45, 60, 90];
 
@@ -77,6 +81,11 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
   private playWhenLoaded = false;
   private lastSavedAt = 0;
   private sleepTimeout: ReturnType<typeof setTimeout> | null = null;
+  // Set once the last file ends, so leaving the screen does not save the end back over the forgetting.
+  private finished = false;
+  private activeSlot = 0;
+  /** The track the idle element holds, ready to take over when the playing one ends. */
+  private preloadedTrack: number | null = null;
 
   public readonly position = computed<IBookPosition>(() => ({
     trackIndex: this.trackIndex(),
@@ -140,8 +149,7 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
   public ngOnDestroy(): void {
     this.save();
     this.clearSleepTimeout();
-    this.audio().pause();
-    this.audio().removeAttribute('src');
+    this.audioRefs().forEach((ref) => this.release(ref.nativeElement));
     this.releaseLockScreen();
   }
 
@@ -228,8 +236,10 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
   public setSpeed(value: string | number): void {
     const speed = Number(value);
     this.speed.set(speed);
-    this.audio().playbackRate = speed;
-    this.audio().defaultPlaybackRate = speed;
+    for (const ref of this.audioRefs()) {
+      ref.nativeElement.playbackRate = speed;
+      ref.nativeElement.defaultPlaybackRate = speed;
+    }
     saveSpeed(speed);
   }
 
@@ -275,8 +285,11 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
       : 0;
   }
 
-  public onLoadedMetadata(): void {
+  public onLoadedMetadata(element: HTMLAudioElement): void {
     const audio = this.audio();
+    if (element !== audio) {
+      return;
+    }
 
     // A new source resets the rate, so it is set again on every file.
     audio.playbackRate = this.speed();
@@ -294,29 +307,40 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
     }
   }
 
-  public onTimeUpdate(): void {
+  public onTimeUpdate(element: HTMLAudioElement): void {
     const audio = this.audio();
-    if (this.pendingSeek !== null) {
+    if (element !== audio || this.pendingSeek !== null) {
       return;
     }
 
     this.seconds.set(audio.currentTime);
     this.updateLockScreenPosition();
     this.stopAtChapterEnd();
+    this.preloadNextNearTheEnd();
 
     if (Date.now() - this.lastSavedAt > saveEverySeconds * 1000) {
       this.save();
     }
   }
 
-  public onPause(): void {
+  public onPlay(element: HTMLAudioElement): void {
+    if (element === this.audio()) {
+      this.playing.set(true);
+    }
+  }
+
+  public onPause(element: HTMLAudioElement): void {
+    if (element !== this.audio()) {
+      return;
+    }
+
     this.playing.set(false);
     this.save();
   }
 
-  public onEnded(): void {
+  public onEnded(element: HTMLAudioElement): void {
     const book = this.book();
-    if (!book) {
+    if (!book || element !== this.audio()) {
       return;
     }
 
@@ -329,23 +353,32 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
         this.sleep.set({ kind: 'off' });
       }
 
-      this.load(next, 0, !sleepsHere);
+      this.advanceTo(next, !sleepsHere);
       return;
     }
 
     this.playing.set(false);
     this.sleep.set({ kind: 'off' });
+    this.finished = true;
     forgetProgress(this.source().key);
   }
 
-  public onError(): void {
+  public onError(element: HTMLAudioElement): void {
+    const audio = this.audio();
     const track = this.book()?.tracks[this.trackIndex()];
-    if (!track || !this.audio().getAttribute('src')) {
+    // The idle element's failure surfaces when it takes over, which then loads the file afresh.
+    if (!track || element !== audio || !audio.getAttribute('src')) {
       return;
     }
 
+    const cannotDecode =
+      audio.canPlayType(track.mimeType) === '' || audio.error?.code === MediaError.MEDIA_ERR_DECODE;
+
     this.playing.set(false);
-    this.unplayable.set(`This browser cannot play ${track.name}.`);
+    // A refused or dropped request (a revoked link, the rate limit) is not a codec problem.
+    this.unplayable.set(
+      cannotDecode ? `This browser cannot play ${track.name}.` : `Could not load ${track.name}.`,
+    );
   }
 
   private restore(book: IAudiobook): void {
@@ -357,6 +390,8 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
 
   private seekTo(trackIndex: number, seconds: number, play: boolean): void {
     const audio = this.audio();
+    this.finished = false;
+    this.moveChapterTimer({ trackIndex, seconds });
 
     if (trackIndex !== this.trackIndex() || audio.readyState === HTMLMediaElement.HAVE_NOTHING) {
       this.load(trackIndex, seconds, play);
@@ -379,6 +414,7 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
     }
 
     const audio = this.audio();
+    this.dropPreloaded();
     this.trackIndex.set(trackIndex);
     this.seconds.set(seconds);
     this.trackSeconds.set(0);
@@ -390,7 +426,74 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
     audio.load();
   }
 
+  /** The next file, from the idle element when it already holds it — the case with no pause. */
+  private advanceTo(trackIndex: number, play: boolean): void {
+    const next = this.idle();
+    if (this.preloadedTrack !== trackIndex || next.error) {
+      this.load(trackIndex, 0, play);
+      return;
+    }
+
+    const ended = this.audio();
+    this.activeSlot = 1 - this.activeSlot;
+    this.preloadedTrack = null;
+    this.release(ended);
+
+    const ready = next.readyState >= HTMLMediaElement.HAVE_METADATA;
+    next.playbackRate = this.speed();
+    next.defaultPlaybackRate = this.speed();
+    this.trackIndex.set(trackIndex);
+    this.seconds.set(0);
+    this.trackSeconds.set(ready && Number.isFinite(next.duration) ? next.duration : 0);
+    this.unplayable.set(null);
+    // Still loading: onLoadedMetadata, now listening to it, finishes the job.
+    this.pendingSeek = ready ? null : 0;
+    this.playWhenLoaded = !ready && play;
+
+    if (ready && play) {
+      this.play();
+    }
+  }
+
+  private preloadNextNearTheEnd(): void {
+    const book = this.book();
+    const audio = this.audio();
+    const next = this.trackIndex() + 1;
+
+    const due =
+      book !== null &&
+      next < book.tracks.length &&
+      this.preloadedTrack !== next &&
+      Number.isFinite(audio.duration) &&
+      audio.duration - audio.currentTime <= preloadNextWithinSeconds;
+    if (!due) {
+      return;
+    }
+
+    const idle = this.idle();
+    this.preloadedTrack = next;
+    idle.preload = 'auto';
+    idle.src = this.source().streamUrl(book.tracks[next]);
+    idle.load();
+  }
+
+  private dropPreloaded(): void {
+    if (this.preloadedTrack === null) {
+      return;
+    }
+
+    this.preloadedTrack = null;
+    this.release(this.idle());
+  }
+
+  private release(element: HTMLAudioElement): void {
+    element.pause();
+    element.removeAttribute('src');
+    element.load();
+  }
+
   private play(): void {
+    this.finished = false;
     this.audio()
       .play()
       .then(() => this.playing.set(true))
@@ -401,7 +504,7 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
   }
 
   private save(): void {
-    if (!this.book()) {
+    if (!this.book() || this.finished) {
       return;
     }
 
@@ -415,6 +518,16 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
     if (sleep.kind === 'chapter' && this.chapterIndex() !== sleep.chapterIndex) {
       this.fallAsleep();
     }
+  }
+
+  /** A jump to another chapter takes the chapter timer along, rather than counting as reaching the end. */
+  private moveChapterTimer(position: IBookPosition): void {
+    const book = this.book();
+    if (!book || this.sleep().kind !== 'chapter') {
+      return;
+    }
+
+    this.sleep.set({ kind: 'chapter', chapterIndex: chapterIndexAt(book, position) });
   }
 
   private fallAsleep(): void {
@@ -431,7 +544,11 @@ export class AudiobookPlayerComponent implements OnInit, OnDestroy {
   }
 
   private audio(): HTMLAudioElement {
-    return this.audioRef().nativeElement;
+    return this.audioRefs()[this.activeSlot].nativeElement;
+  }
+
+  private idle(): HTMLAudioElement {
+    return this.audioRefs()[1 - this.activeSlot].nativeElement;
   }
 
   /** The lock screen, the notification shade and headphone buttons all read the Media Session. */

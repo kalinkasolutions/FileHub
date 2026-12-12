@@ -28,7 +28,8 @@ public static class AudioFileReader
                 track.EmbeddedPictures.Count > 0,
                 chapters);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        // ATL throws whatever its parser trips over on a damaged file, and one such file must not sink the book.
+        catch (Exception)
         {
             return null;
         }
@@ -47,7 +48,7 @@ public static class AudioFileReader
 
             return new CoverImage(data, picture.MimeType ?? "image/jpeg");
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception)
         {
             return null;
         }

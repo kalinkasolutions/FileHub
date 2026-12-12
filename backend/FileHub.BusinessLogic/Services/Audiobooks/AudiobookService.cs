@@ -4,6 +4,7 @@ using FileHub.BusinessLogic.Audio;
 using FileHub.BusinessLogic.Auditing;
 using FileHub.BusinessLogic.Authorization;
 using FileHub.BusinessLogic.Services.Shares;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Shared;
 
@@ -15,17 +16,20 @@ public sealed class AudiobookService : IAudiobookService
     private readonly IAuditActor m_auditActor;
     private readonly IBasePathRepository m_basePathRepository;
     private readonly IShareService m_shareService;
+    private readonly IMemoryCache m_cache;
 
     public AudiobookService(
         ILogger<AudiobookService> logger,
         IAuditActor auditActor,
         IBasePathRepository basePathRepository,
-        IShareService shareService)
+        IShareService shareService,
+        IMemoryCache cache)
     {
         m_logger = logger;
         m_auditActor = auditActor;
         m_basePathRepository = basePathRepository;
         m_shareService = shareService;
+        m_cache = cache;
     }
 
     public async Task<OperationResult<AudiobookDto>> GetAsync(
@@ -37,7 +41,7 @@ public sealed class AudiobookService : IAudiobookService
             return location.MapError<AudiobookDto>();
         }
 
-        var book = Build(location.Value);
+        var book = BuildCached(location.Value);
         if (book is null)
         {
             return OperationResult<AudiobookDto>.NotFound(NoAudio);
@@ -79,7 +83,17 @@ public sealed class AudiobookService : IAudiobookService
             return false;
         }
 
-        return share.IsDirectory ? AudiobookScanner.LooksLikeBook(share.FullPath) : AudioFormats.IsAudio(share.FullPath);
+        if (!share.IsDirectory)
+        {
+            return AudioFormats.IsAudio(share.FullPath);
+        }
+
+        // Asked on every anonymous open of the share page, so the folder read is cached.
+        return m_cache.GetOrCreate(("looks-like-book", share.FullPath), entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = CacheLifetime;
+            return AudiobookScanner.LooksLikeBook(share.FullPath);
+        });
     }
 
     public async Task<OperationResult<AudiobookDto>> GetSharedAsync(Guid shareId, Guid? callerId, bool callerIsAdmin)
@@ -90,7 +104,7 @@ public sealed class AudiobookService : IAudiobookService
             return location.MapError<AudiobookDto>();
         }
 
-        var book = Build(location.Value);
+        var book = BuildCached(location.Value);
         if (book is null)
         {
             return OperationResult<AudiobookDto>.NotFound(NoAudio);
@@ -120,6 +134,11 @@ public sealed class AudiobookService : IAudiobookService
             return location.MapError<ResolvedAudio>();
         }
 
+        if (location.Value.IsSharedFile)
+        {
+            return relativePath is null or "" ? AudioAt(location.Value.BookPath) : OperationResult<ResolvedAudio>.NotFound(NoAudio);
+        }
+
         if (!PathSandbox.TryResolveUnder(location.Value.ResolvedRoot, relativePath ?? string.Empty, out var fullPath))
         {
             return OperationResult<ResolvedAudio>.NotFound(NoAudio);
@@ -143,8 +162,8 @@ public sealed class AudiobookService : IAudiobookService
         if (root is null || !PathSandbox.TryResolveUnder(root, relative, out var fullPath))
         {
             m_logger.LogWarning(
-                "User {UserId} asked for audio outside base path {BasePathId} with \"{RelativePath}\"",
-                userId, basePathId, relative);
+                "{Actor:l} asked for audio outside base path {BasePathId} with \"{RelativePath:l}\"",
+                m_auditActor.Describe(), basePathId, relative);
             return OperationResult<BookLocation>.NotFound(NoAudio);
         }
 
@@ -154,8 +173,10 @@ public sealed class AudiobookService : IAudiobookService
 
     /// <summary>
     /// The link's target is the root here, not the base path: a track path is relative to the
-    /// shared folder, and nothing above it is reachable through the link. A capped link answers
-    /// like a dead one, because to this route it is one.
+    /// shared folder, and nothing above it is reachable through the link. A link to one file is
+    /// played by the link's own path, which the share resolve has already sandboxed: its target may
+    /// be a blob with no audio extension. A capped link answers like a dead one, because to this
+    /// route it is one.
     /// </summary>
     private async Task<OperationResult<BookLocation>> LocateSharedAsync(Guid shareId, Guid? callerId, bool callerIsAdmin)
     {
@@ -177,7 +198,10 @@ public sealed class AudiobookService : IAudiobookService
             return OperationResult<BookLocation>.NotFound(PublicFailure);
         }
 
-        return OperationResult<BookLocation>.Success(new BookLocation(root, root, share.Name));
+        var location = share.IsDirectory
+            ? new BookLocation(root, root, share.Name)
+            : new BookLocation(root, share.FullPath, share.Name, IsSharedFile: true);
+        return OperationResult<BookLocation>.Success(location);
     }
 
     private static OperationResult<ResolvedAudio> AudioAt(string fullPath)
@@ -190,6 +214,18 @@ public sealed class AudiobookService : IAudiobookService
 
         return OperationResult<ResolvedAudio>.Success(new ResolvedAudio(fullPath, mimeType));
     }
+
+    /// <summary>
+    /// A book reads the header of every file, so it is cached briefly: a link to a book of
+    /// hundreds of files is otherwise hundreds of file opens per anonymous request. Who may read it
+    /// is still decided on every request, before this.
+    /// </summary>
+    private AudiobookDto? BuildCached(BookLocation location) =>
+        m_cache.GetOrCreate(("audiobook", location), entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = CacheLifetime;
+            return Build(location);
+        });
 
     /// <summary>Null when there is nothing to play.</summary>
     private static AudiobookDto? Build(BookLocation location)
@@ -217,12 +253,13 @@ public sealed class AudiobookService : IAudiobookService
         {
             Title = title,
             Author = first.Artist,
-            HasCover = AudiobookScanner.FindCoverFile(location.ResolvedRoot, location.BookPath) is not null
-                || first.HasEmbeddedCover,
+            // The same two places CoverOf looks, so a book never promises a cover the route cannot serve.
+            HasCover = FindUsableCoverFile(location) is not null
+                || (tracks[0].Path == trackPaths[0] && first.HasEmbeddedCover),
             DurationMs = tracks.Sum(track => track.Facts.DurationMs),
             Tracks = tracks.Select(track => new AudiobookTrackDto
             {
-                Path = PathSandbox.ToRelativeUnder(location.ResolvedRoot, track.Path),
+                Path = location.IsSharedFile ? string.Empty : PathSandbox.ToRelativeUnder(location.ResolvedRoot, track.Path),
                 Name = Path.GetFileName(track.Path),
                 DurationMs = track.Facts.DurationMs,
                 MimeType = AudioFormats.MimeTypeOf(track.Path)!
@@ -242,7 +279,7 @@ public sealed class AudiobookService : IAudiobookService
     /// </summary>
     private static OperationResult<CoverImage> CoverOf(BookLocation location)
     {
-        var coverFile = AudiobookScanner.FindCoverFile(location.ResolvedRoot, location.BookPath);
+        var coverFile = FindUsableCoverFile(location);
         if (coverFile is not null)
         {
             var image = ReadImageSafely(coverFile);
@@ -260,15 +297,28 @@ public sealed class AudiobookService : IAudiobookService
             : OperationResult<CoverImage>.Success(embedded);
     }
 
+    private static string? FindUsableCoverFile(BookLocation location)
+    {
+        var coverFile = AudiobookScanner.FindCoverFile(location.ResolvedRoot, location.BookPath);
+        if (coverFile is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return new FileInfo(coverFile).Length > MaxCoverBytes ? null : coverFile;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static CoverImage? ReadImageSafely(string path)
     {
         try
         {
-            if (new FileInfo(path).Length > MaxCoverBytes)
-            {
-                return null;
-            }
-
             return new CoverImage(File.ReadAllBytes(path), AudioFormats.ImageMimeTypeOf(path));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -284,6 +334,7 @@ public sealed class AudiobookService : IAudiobookService
     private static string FirstNonEmpty(string first, string fallback) =>
         string.IsNullOrWhiteSpace(first) ? fallback : first;
 
+    private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(10);
     private const long MaxCoverBytes = 20 * 1024 * 1024;
     private const string NoAudio = "No audio here";
     private const string NoCover = "No cover";

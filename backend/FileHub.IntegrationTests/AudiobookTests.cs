@@ -13,7 +13,7 @@ public sealed class AudiobookTests : SharesTestBase
 {
     private IAudiobookService Audiobooks => Services.GetRequiredService<IAudiobookService>();
 
-    public AudiobookTests() : base(services => services.AddScoped<IAudiobookService, AudiobookService>())
+    public AudiobookTests() : base(services => services.AddMemoryCache().AddScoped<IAudiobookService, AudiobookService>())
     {
     }
 
@@ -125,6 +125,37 @@ public sealed class AudiobookTests : SharesTestBase
 
         Assert.Equal(["First", "Second"], book.Value.Chapters.Select(chapter => chapter.Title));
         Assert.Equal(1000, book.Value.Chapters[1].StartMs);
+    }
+
+    [Fact]
+    public async Task A_damaged_file_is_skipped_rather_than_failing_the_book()
+    {
+        var alice = await CreateUserAsync("alice@example.com");
+        Audio("Book/01.mp3");
+        Tree.File("Book/02.m4a", "ftyp\0\0\0\u00ffmoov not really an mp4");
+        var basePath = await CreateBasePathAsync(Tree.Root);
+        await GrantAsync(basePath.Id, alice.Id);
+
+        var book = await Audiobooks.GetAsync(alice.Id, callerIsAdmin: false, basePath.Id, "Book");
+
+        Assert.True(book.IsSuccess, book.ErrorMessage);
+        Assert.Contains(book.Value.Tracks, track => track.Name == "01.mp3");
+    }
+
+    [Fact]
+    public async Task A_cover_too_large_to_serve_is_not_promised()
+    {
+        var alice = await CreateUserAsync("alice@example.com");
+        Audio("Book/01.mp3");
+        Tree.FileOfSize("Book/cover.jpg", 21 * 1024 * 1024);
+        var basePath = await CreateBasePathAsync(Tree.Root);
+        await GrantAsync(basePath.Id, alice.Id);
+
+        var book = await Audiobooks.GetAsync(alice.Id, callerIsAdmin: false, basePath.Id, "Book");
+        var cover = await Audiobooks.GetCoverAsync(alice.Id, callerIsAdmin: false, basePath.Id, "Book");
+
+        Assert.False(book.Value.HasCover);
+        Assert.Equal(ResultCode.NotFound, cover.ResultCode);
     }
 
     [Fact]
@@ -257,6 +288,32 @@ public sealed class AudiobookTests : SharesTestBase
         Assert.Equal(string.Empty, Assert.Single(book.Value.Tracks).Path);
         Assert.Equal(3, book.Value.Chapters.Count);
         Assert.True(track.IsSuccess, track.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task A_link_to_a_symlinked_file_plays_by_the_links_name()
+    {
+        if (!TempTree.SymlinksSupported)
+        {
+            return;
+        }
+
+        var alice = await CreateUserAsync("alice@example.com");
+        var blob = Audio("blobs/ab12", "chapters.m4b");
+        Directory.CreateDirectory(Path.Combine(Tree.Root, "Books"));
+        Tree.Symlink("Books/Alice.m4b", blob, isDirectory: false);
+        var basePath = await CreateBasePathAsync(Tree.Root);
+        await GrantAsync(basePath.Id, alice.Id);
+        var share = await ShareAsync(alice.Id, basePath.Id, "Books/Alice.m4b");
+
+        var book = await Audiobooks.GetSharedAsync(share.Id, callerId: null, callerIsAdmin: false);
+        var track = await Audiobooks.ResolveSharedTrackAsync(share.Id, callerId: null, callerIsAdmin: false, string.Empty);
+        var elsewhere = await Audiobooks.ResolveSharedTrackAsync(share.Id, callerId: null, callerIsAdmin: false, "x.mp3");
+
+        Assert.True(book.IsSuccess, book.ErrorMessage);
+        Assert.Equal(string.Empty, Assert.Single(book.Value.Tracks).Path);
+        Assert.Equal("audio/mp4", track.Value.MimeType);
+        Assert.Equal(ResultCode.NotFound, elsewhere.ResultCode);
     }
 
     [Fact]

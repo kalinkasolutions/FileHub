@@ -266,6 +266,7 @@ builder.Services.AddScoped<IFileService, FileService>();
 builder.Services.AddScoped<IShareService, ShareService>();
 builder.Services.AddScoped<ILogService, LogService>();
 builder.Services.AddScoped<IMediaInfoService, MediaInfoService>();
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IAudiobookService, AudiobookService>();
 builder.Services.AddSingleton<MediaRefreshQueue>();
 builder.Services.AddHostedService<MediaRefreshWorker>();

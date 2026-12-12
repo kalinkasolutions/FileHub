@@ -17,7 +17,16 @@ public static class ChapterList
 
         for (var index = 0; index < tracks.Count; index++)
         {
-            chapters.AddRange(ChaptersOf(tracks, index, cues, bookTitle));
+            var ofTrack = ChaptersOf(tracks, index, cues, bookTitle).ToList();
+
+            // A pregap before the first marker belongs to the first chapter; otherwise the start of
+            // the file would count as the previous file's last chapter.
+            if (ofTrack.Count > 0)
+            {
+                ofTrack[0] = ofTrack[0] with { StartMs = 0 };
+            }
+
+            chapters.AddRange(ofTrack);
         }
 
         return chapters;
