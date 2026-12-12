@@ -30,6 +30,7 @@ export class AboutComponent implements OnInit {
   public readonly typefaceUrl = 'https://brandsemut.com/product/greater-theory/';
   public readonly tmdbUrl = 'https://www.themoviedb.org/';
   public readonly igdbUrl = 'https://www.igdb.com/';
+  public readonly makerUrl = 'https://github.com/kalinkasolutions';
 
   /**
    * A full sha is noise on screen; seven characters is enough to find the commit.
