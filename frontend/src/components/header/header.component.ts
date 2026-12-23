@@ -68,17 +68,15 @@ export class HeaderComponent {
   public signOut(): void {
     this.authService.logout().subscribe({
       next: () => this.leave('Signed out'),
-      // A failed sign-out still means the user wants out; the interceptor handles a dead cookie.
-      error: () => this.leave(),
+      // The session is still there, so the sign-in route would only bounce back to the files.
+      error: () => this.toastr.error('Could not sign out'),
     });
   }
 
-  private leave(message?: string): void {
+  private leave(message: string): void {
     // The next session must not find this one's profile still in the shared signal.
     this.accountService.clear();
-    if (message) {
-      this.toastr.success(message);
-    }
+    this.toastr.success(message);
     void this.router.navigate(['/login']);
   }
 }
