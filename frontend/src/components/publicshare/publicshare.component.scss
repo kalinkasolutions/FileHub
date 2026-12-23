@@ -101,17 +101,16 @@ h1 {
   font-size: $font-size-small;
 }
 
-// Acts on the page rather than navigating, so it is a button wearing a link.
+// A real link, so right-click offers to save the file; a plain click copies its address.
 .link {
+  @include flex(row);
+  align-items: center;
+  align-self: center;
   min-height: $tap-target-min;
-  padding: 0;
-  background: transparent;
   color: $link-primary;
-  font-weight: 400;
   text-decoration: underline;
 
   @include hover {
-    background: transparent;
     color: $link-hover;
   }
 }
