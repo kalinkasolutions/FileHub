@@ -81,22 +81,26 @@ export class PublicShareComponent implements OnInit {
     return `/og/share/${shareId}/poster?v=${encodeURIComponent(info.fetchedAt)}`;
   }
 
-  /**
-   * A full URL rather than a relative one: this is the address that gets pasted into a chat, and
-   * the browser is sent straight to it so a directory's zip streams out of the API instead of
-   * through the app.
-   */
+  /** The file itself, for the browser: a directory's zip streams out of the API, not through the app. */
   public downloadUrl(): string {
-    return `${location.origin}/public-api/share/${this.share()?.id}/download${ngswBypass}`;
+    return `${this.directUrl()}${ngswBypass}`;
   }
 
-  public async copyLink(): Promise<void> {
+  /** Copies the file's address rather than the page's, so it can be handed to curl or wget. */
+  public async copyDownloadLink(event: Event): Promise<void> {
+    event.preventDefault();
+
     try {
-      await navigator.clipboard.writeText(location.href);
-      this.toastr.success('Link copied');
+      await navigator.clipboard.writeText(this.directUrl());
+      this.toastr.success('Download link copied');
     } catch {
-      // Clipboard access is denied on any non-secure origin; the address bar is the fallback.
-      this.toastr.error('Could not copy — copy the address from your browser instead');
+      // Clipboard access is denied on any non-secure origin; the link itself is the fallback.
+      this.toastr.error('Could not copy — right-click the link and copy its address instead');
     }
+  }
+
+  /** No query string: zsh treats an unquoted `?` as a wildcard and refuses to run the command. */
+  private directUrl(): string {
+    return `${location.origin}/public-api/share/${this.share()?.id}/download`;
   }
 }

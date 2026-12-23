@@ -27,7 +27,7 @@
       </button>
     }
 
-    <button class="link" type="button" (click)="copyLink()">Copy this link</button>
+    <a class="link" [href]="downloadUrl()" (click)="copyDownloadLink($event)">Copy download link</a>
 
     <!-- Opened on request, so a visitor who came for the file is not handed a player. -->
     @if (listening() && playerSource(); as source) {

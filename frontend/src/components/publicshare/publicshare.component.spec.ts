@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideToastr } from 'ngx-toastr';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PublicShareComponent } from './publicshare.component';
 
 const shareId = '2f1d4a2c-8f4f-4a5f-9f0e-0e2b0f5f1a11';
@@ -43,6 +43,8 @@ describe('PublicShareComponent', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
+  afterEach(() => vi.unstubAllGlobals());
+
   it('reads the link through the anonymous half of the API', async () => {
     fixture.detectChanges();
 
@@ -57,6 +59,29 @@ describe('PublicShareComponent', () => {
       `${location.origin}/public-api/share/${shareId}/download?ngsw-bypass`,
     );
     expect(navigations).toEqual([]);
+  });
+
+  it('copies the address of the file, not of the page', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+    fixture.detectChanges();
+    http
+      .expectOne(`/public-api/share/${shareId}`)
+      .flush({ id: shareId, name: 'holiday.zip', size: 1500, isDir: false });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const link = (fixture.nativeElement as HTMLElement).querySelector(
+      'a.link',
+    ) as HTMLAnchorElement;
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+
+    const file = `${location.origin}/public-api/share/${shareId}/download`;
+    expect(writeText).toHaveBeenCalledWith(file);
+    expect(click.defaultPrevented).toBe(true);
+    expect(link.href).toBe(`${file}?ngsw-bypass`);
   });
 
   it('sends a dead link to the 404 screen rather than reporting an error', async () => {
