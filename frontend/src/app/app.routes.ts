@@ -7,6 +7,7 @@ import { PublicShareComponent } from '@components/publicshare/publicshare.compon
 import { adminGuard } from '@guards/admin.guard';
 import { authGuard } from '@guards/auth.guard';
 import { passwordChangeGuard } from '@guards/password-change.guard';
+import { signedOutGuard } from '@guards/signed-out.guard';
 
 /**
  * Sign-in and the browser are eager — one of the two is the first thing every visit needs. The
@@ -23,7 +24,12 @@ import { passwordChangeGuard } from '@guards/password-change.guard';
  * Everything else gets the full header.
  */
 export const routes: Routes = [
-  { path: 'login', component: LoginComponent, data: { chrome: 'none' } },
+  {
+    path: 'login',
+    component: LoginComponent,
+    canActivate: [signedOutGuard],
+    data: { chrome: 'none' },
+  },
   {
     path: 'accept-invite',
     data: { chrome: 'none' },

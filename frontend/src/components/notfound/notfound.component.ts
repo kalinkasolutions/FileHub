@@ -26,4 +26,9 @@ export class NotFoundComponent {
 
   public readonly exit = computed(() => (this.signedIn() ? '/' : '/login'));
   public readonly exitLabel = computed(() => (this.signedIn() ? 'Back to your files' : 'Sign in'));
+
+  constructor() {
+    // No guard runs on this route, so nothing else asks whether there is a session.
+    this.authService.ensureLoaded().subscribe();
+  }
 }

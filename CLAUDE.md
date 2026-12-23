@@ -843,7 +843,7 @@ rest on are covered, the wiring is not). `AdminSeeder` is
 covered, because it is the part of startup that can brick an install; the migration and role half
 in `Seed` is not.
 
-The SPA has **169 vitest specs** (`npm test`), over the things worth pinning without a browser:
+The SPA has **173 vitest specs** (`npm test`), over the things worth pinning without a browser:
 path building, the size and audience formatters, the services against `HttpTestingController`, and
 the guards. They do not cover how anything *looks* — the layout bugs in this codebase have all been
 found by screenshotting a running instance at 360px and 1280px, not by a spec, so do that when
@@ -1036,9 +1036,11 @@ landing is the one screen a stranger sees, and it must look the same to a signed
 but which commit a copy runs is a fact about the installation rather than about the project, and
 there is no reason to hand it to a stranger at the sign-in form.
 
-Three guards: `authGuard` (session, else `/login`), `adminGuard` (the `Admin` role; sends a
-signed-in non-admin back to `/` rather than to a sign-in screen that would read as a bug), and
-`passwordChangeGuard` (described above).
+Four guards: `authGuard` (session, else `/login`), `adminGuard` (the `Admin` role; sends a
+signed-in non-admin back to `/` rather than to a sign-in screen that would read as a bug),
+`passwordChangeGuard` (described above), and `signedOutGuard` on `/login`, which sends a caller who
+already has a session to `/`. A route with no guard never loads the session by itself, so the 404
+screen asks for it: a used-up link lands there directly, and it would otherwise read as signed out.
 
 **The header's nav is `directories`, `account`, `admin`, then the two icon controls** — the `?` to
 the about screen and sign-out. Admin is last of the words because most accounts on an installation
