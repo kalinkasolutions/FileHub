@@ -59,3 +59,19 @@ code {
   height: 2em;
   width: auto;
 }
+
+// The same pair the downloader pins in its corner: the mark, then the name set beside it at half its height.
+.maker {
+  @include flex(row);
+  align-items: center;
+  gap: $small-padding;
+  width: fit-content;
+}
+
+.maker-icon {
+  height: 38px;
+}
+
+.maker-text {
+  height: 19px;
+}
