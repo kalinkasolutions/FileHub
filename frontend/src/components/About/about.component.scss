@@ -59,3 +59,18 @@ code {
   height: 2em;
   width: auto;
 }
+
+// The maker's circled k beside its name, the k twice the name's height as in the other apps.
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-icon {
+  height: 2.4em;
+}
+
+.brand-text {
+  height: 1.2em;
+}
